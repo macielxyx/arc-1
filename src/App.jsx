@@ -1,13 +1,27 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTheme } from './theme.js';
-import { Clock, FolderCheck, Inbox, Lock, Mails, Percent, Star, Trash2 } from 'lucide-react';
+import { BarChart3, ClipboardCheck, Clock, FolderCheck, Hourglass, Inbox, Lock, Mails, Percent, PieChart, Star, Tags, Trash2, TrendingUp, Users } from 'lucide-react';
 import { enrich, summarize } from './analyze.js';
 import { AVAILABLE_YEARS, FLAGS, MAILBOXES, REQUEST_TYPES } from './config.js';
 import release from './version.json';
 
 const DAY = 86400000;
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const PALETTE = ['#4c8dff', '#2fbf9f', '#f0b429', '#f07178', '#a78bfa', '#5ecf7a', '#38bdf8', '#f472b6', '#fb923c', '#818cf8'];
+const PALETTE = [
+  { ink: '#5b8cff', wash: '#b07cff' },
+  { ink: '#2dd4bf', wash: '#38bdf8' },
+  { ink: '#f5b942', wash: '#ff6b6b' },
+  { ink: '#ff5d8f', wash: '#c084fc' },
+  { ink: '#8b5cf6', wash: '#60a5fa' },
+  { ink: '#a3e635', wash: '#2dd4bf' },
+  { ink: '#38bdf8', wash: '#7c6bff' },
+  { ink: '#e879f9', wash: '#fb7185' },
+  { ink: '#fb923c', wash: '#facc15' },
+  { ink: '#818cf8', wash: '#22d3ee' },
+];
+const TONE_BY_NAME = {
+  'Melissa Rodriguez': { ink: '#ff4d8d', wash: '#ffb7d5' },
+};
 const VIEWS = [
   { id: 'filed', label: 'Filed', hint: 'How many requests each owner filed' },
   { id: 'performance', label: 'Performance', hint: 'Completion and how fast open work is moving', locked: true },
@@ -150,7 +164,10 @@ function trendSeries(emails, colorOf, scope, year, month, view, selectedOwners =
     }
     return compactSeries(labels, names
       .filter((name) => acc.get(name).filed + acc.get(name).pending > 0)
-      .map((name) => ({ name, color: colorOf.get(name) || PALETTE[0], values: values.get(name) })), keep);
+      .map((name) => {
+        const tone = colorOf.get(name) || PALETTE[0];
+        return { name, color: tone.ink, wash: tone.wash, values: values.get(name) };
+      }), keep);
   }
 
   const inc = new Map(names.map((n) => [n, Array(len).fill(0)]));
@@ -164,7 +181,8 @@ function trendSeries(emails, colorOf, scope, year, month, view, selectedOwners =
   return compactSeries(labels, names.map((name) => {
     let run = 0;
     const values = inc.get(name).map((v) => { run += v; return run; });
-    return { name, color: colorOf.get(name) || PALETTE[0], values, total: run };
+    const tone = colorOf.get(name) || PALETTE[0];
+    return { name, color: tone.ink, wash: tone.wash, values, total: run };
   }).filter((s) => s.total > 0), keep);
 }
 
@@ -176,7 +194,8 @@ function ownerStats(emails, colorOf, selectedOwners = [], hiddenOwners = []) {
     if (e.status === 'deleted') return;
     e.owners.forEach((name) => {
       if (hidden.has(name) || (allowed.size && !allowed.has(name))) return;
-      const row = map.get(name) || { name, filed: 0, pending: 0, ageSum: 0, ageN: 0, color: colorOf.get(name) || PALETTE[0] };
+      const tone = colorOf.get(name) || PALETTE[0];
+      const row = map.get(name) || { name, filed: 0, pending: 0, ageSum: 0, ageN: 0, color: tone.ink, wash: tone.wash };
       if (e.status === 'completed') row.filed += 1;
       if (e.status === 'pending') {
         row.pending += 1;
@@ -286,12 +305,19 @@ function History({ release: current }) {
   );
 }
 
-function Panel({ title, meta, extra, className = '', children, bare }) {
+function CardIcon({ icon: Icon, color }) {
+  if (!Icon) return null;
+  // Star is one closed shape, so a fill stays a star. The others are strokes, and filling them closes the path and warps the glyph.
+  const filled = Icon === Star;
+  return <Icon className="card-icon" size={16} strokeWidth={2} color={color} fill={filled ? color : 'none'} stroke={color} aria-hidden="true" />;
+}
+
+function Panel({ title, meta, extra, className = '', children, bare, icon, color }) {
   return (
     <section className={`panel ${className}`}>
       <div className="panel-head">
         <div>
-          <h2>{title}</h2>
+          <h2><CardIcon icon={icon} color={color} />{title}</h2>
           {meta && <div className="panel-meta">{meta}</div>}
         </div>
         {extra}
@@ -343,12 +369,12 @@ function Spark({ values }) {
   );
 }
 
-function Kpi({ label, value, note, tone, spark, icon: Icon, live }) {
+function Kpi({ label, value, note, tone, spark, icon, color, live }) {
   const shown = useCountUp(value, live);
   return (
     <div className={`kpi ${tone || ''}`}>
       <div className="kpi-top">
-        {Icon && <Icon className="kpi-icon" size={14} strokeWidth={1.75} aria-hidden="true" />}
+        <CardIcon icon={icon} color={color} />
         <span className="kpi-label">{label}</span>
         {spark && <Spark values={spark} />}
       </div>
@@ -397,8 +423,8 @@ function Plot({ rows, ceiling, mode, avg }) {
             <defs>
               {rows.map((r, i) => (
                 <linearGradient key={r.name} id={`bar-${i}`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={r.color} stopOpacity="1" />
-                  <stop offset="100%" stopColor={r.color} stopOpacity="0.35" />
+                  <stop offset="0%" stopColor={r.color} />
+                  <stop offset="100%" stopColor={r.wash} />
                 </linearGradient>
               ))}
             </defs>
@@ -435,7 +461,7 @@ function Plot({ rows, ceiling, mode, avg }) {
           </svg>
           {hp && (
             <div className="tip" style={{ left: `${(Math.min(Math.max(hx, 88), width - 88) / width) * 100}%` }}>
-              <b><i style={{ background: hp.color }} />{hp.name}</b>
+              <b><i style={{ background: `linear-gradient(135deg, ${hp.color}, ${hp.wash})` }} />{hp.name}</b>
               {hp.lines.map(([k, v]) => <span key={k}>{k}<em>{v}</em></span>)}
             </div>
           )}
@@ -447,11 +473,9 @@ function Plot({ rows, ceiling, mode, avg }) {
 
 // Smooth curve that never passes the values on either side of a point, so a
 // line cannot dip below zero or rise above the real count.
-function curve(points) {
-  if (!points.length) return '';
-  if (points.length === 1) return `M${points[0].x.toFixed(1)},${points[0].y.toFixed(1)}`;
+function tangents(points) {
   const n = points.length;
-  const slope = [];
+  const slope = new Array(n - 1);
   const tangent = new Array(n);
   for (let i = 0; i < n - 1; i += 1) {
     const dx = points[i + 1].x - points[i].x || 1;
@@ -477,8 +501,15 @@ function curve(points) {
       tangent[i + 1] = t * b * slope[i];
     }
   }
+  return tangent;
+}
+
+function curve(points) {
+  if (!points.length) return '';
+  if (points.length === 1) return `M${points[0].x.toFixed(1)},${points[0].y.toFixed(1)}`;
+  const tangent = tangents(points);
   let d = `M${points[0].x.toFixed(1)},${points[0].y.toFixed(1)}`;
-  for (let i = 0; i < n - 1; i += 1) {
+  for (let i = 0; i < points.length - 1; i += 1) {
     const dx = points[i + 1].x - points[i].x;
     const c1x = points[i].x + dx / 3;
     const c1y = points[i].y + tangent[i] * dx / 3;
@@ -486,6 +517,36 @@ function curve(points) {
     const c2y = points[i + 1].y - tangent[i + 1] * dx / 3;
     d += ` C${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${points[i + 1].x.toFixed(1)},${points[i + 1].y.toFixed(1)}`;
   }
+  return d;
+}
+
+function bezierPoint(p0, p1, p2, p3, t) {
+  const u = 1 - t;
+  return {
+    x: u * u * u * p0.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * p3.x,
+    y: u * u * u * p0.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * p3.y,
+  };
+}
+
+function sampleCurve(points, perSeg = 10) {
+  if (points.length < 2) return points;
+  const tangent = tangents(points);
+  const out = [];
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const dx = points[i + 1].x - points[i].x;
+    const c1 = { x: points[i].x + dx / 3, y: points[i].y + tangent[i] * dx / 3 };
+    const c2 = { x: points[i + 1].x - dx / 3, y: points[i + 1].y - tangent[i + 1] * dx / 3 };
+    for (let s = 0; s < perSeg; s += 1) out.push(bezierPoint(points[i], c1, c2, points[i + 1], s / perSeg));
+  }
+  out.push(points[points.length - 1]);
+  return out;
+}
+
+function fullFill(points, baseline) {
+  if (points.length < 2) return '';
+  let d = `M${points[0].x.toFixed(1)},${points[0].y.toFixed(1)}`;
+  for (let k = 1; k < points.length; k += 1) d += `L${points[k].x.toFixed(1)},${points[k].y.toFixed(1)}`;
+  d += `L${points[points.length - 1].x.toFixed(1)},${baseline.toFixed(1)} L${points[0].x.toFixed(1)},${baseline.toFixed(1)}Z`;
   return d;
 }
 
@@ -530,12 +591,12 @@ function LinePlot({ labels, series, ceiling, scope, unit, fill }) {
       {!series.length ? <p className="empty">Nothing to plot for this view.</p> : (
         <>
           <svg viewBox={`0 0 ${width} ${height}`} className="plot-svg" role="img" aria-label="Owner trend" onMouseMove={move} onMouseLeave={() => setHover(null)}>
-            {fill && (
+            {fill && n > 1 && (
               <defs>
                 {series.map((s, i) => (
-                  <linearGradient key={s.name} id={`area-${i}`} x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={s.color} stopOpacity="0.38" />
-                    <stop offset="100%" stopColor={s.color} stopOpacity="0" />
+                  <linearGradient key={s.name} id={`area-${scope}-${i}`} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={s.color} stopOpacity="0.72" />
+                    <stop offset="100%" stopColor={s.wash} stopOpacity="0.34" />
                   </linearGradient>
                 ))}
               </defs>
@@ -546,13 +607,11 @@ function LinePlot({ labels, series, ceiling, scope, unit, fill }) {
                 <text x={pad.l - 10} y={y(v) + 4} textAnchor="end" className="axis">{Number.isInteger(v) ? v : Math.round(v)}</text>
               </g>
             ))}
-            {fill && series.map((s, i) => {
-              const pts = s.values.map((v, idx) => ({ x: x(idx), y: y(v) }));
-              const line = curve(pts);
-              const last = pts[pts.length - 1];
-              const area = `${line} L${last.x.toFixed(1)},${baseline} L${pts[0].x.toFixed(1)},${baseline} Z`;
-              return <path key={`${s.name}-fill`} d={area} className="series-fill" fill={`url(#area-${i})`} style={{ animationDelay: `${0.28 + i * 0.03}s` }} />;
-            })}
+            {fill && n > 1 && series.map((s, i) => ({ s, i }))
+              .sort((a, b) => (hover?.name === a.s.name) - (hover?.name === b.s.name))
+              .map(({ s, i }) => (
+                <path key={`${s.name}-fill`} d={fullFill(sampleCurve(s.values.map((v, idx) => ({ x: x(idx), y: y(v) }))), baseline)} className={hover && hover.name !== s.name ? 'series-fill dim' : 'series-fill'} fill={`url(#area-${scope}-${i})`} style={{ animationDelay: `${0.28 + i * 0.03}s` }} />
+              ))}
             {hover && <line x1={x(hover.i)} x2={x(hover.i)} y1={pad.t} y2={baseline} className="guide" />}
             {series.map((s, i) => {
               const dim = hover && hover.name !== s.name;
@@ -571,7 +630,7 @@ function LinePlot({ labels, series, ceiling, scope, unit, fill }) {
           </svg>
           {active && (
             <div className="tip" style={{ left: `${(Math.min(Math.max(x(hover.i), 96), width - 96) / width) * 100}%` }}>
-              <b><i style={{ background: active.color }} />{active.name}</b>
+              <b><i style={{ background: `linear-gradient(135deg, ${active.color}, ${active.wash})` }} />{active.name}</b>
               <span>{labels[hover.i].full}<em>{active.values[hover.i]} {unit}</em></span>
             </div>
           )}
@@ -580,7 +639,7 @@ function LinePlot({ labels, series, ceiling, scope, unit, fill }) {
               <li key={s.name} className={hover && hover.name !== s.name ? 'dim' : ''}
                 onMouseEnter={() => setHover({ i: n - 1, name: s.name })}
                 onMouseLeave={() => setHover(null)}>
-                <i style={{ background: s.color }} />{s.name}
+                <i style={{ background: `linear-gradient(135deg, ${s.color}, ${s.wash})` }} />{s.name}
               </li>
             ))}
           </ul>
@@ -606,85 +665,171 @@ function HBars({ rows, tone, empty }) {
   );
 }
 
-function Employees({ rows }) {
-  const max = Math.max(1, ...rows.map((r) => r.assigned));
-  if (!rows.length) return <p className="empty">No assigned requests in this period.</p>;
+const STATUS_LABEL = { completed: 'Filed', pending: 'In Inbox', deleted: 'Deleted' };
+
+function ageOf(iso) {
+  return Math.floor((Date.now() - new Date(iso)) / DAY);
+}
+
+function MailCols({ columns }) {
   return (
-    <ul className="hbars">
-      {rows.map((r) => (
-        <li key={r.name}>
-          <span className="hb-label" title={r.name}>{r.name}</span>
-          <div className="hb-track" title={`${r.completed} filed of ${r.assigned} assigned`}>
-            <div className="hb-assigned" style={{ width: `${(r.assigned / max) * 100}%` }}>
-              <div className="hb-fill done" style={{ width: `${r.assigned ? (r.completed / r.assigned) * 100 : 0}%` }} />
-            </div>
-          </div>
-          <b>{r.completed}<small> / {r.assigned}</small></b>
-        </li>
-      ))}
-    </ul>
+    <colgroup>
+      {columns.map((name) => <col key={name} className={`col-${name.toLowerCase()}`} />)}
+    </colgroup>
   );
 }
 
-function ringArc(cx, cy, r, start, sweep) {
-  if (sweep <= 0) return '';
-  if (sweep >= Math.PI * 2 - 0.0001) {
-    return `M${cx} ${cy - r} A${r} ${r} 0 1 1 ${cx - 0.01} ${cy - r}`;
-  }
-  const a0 = start - Math.PI / 2;
-  const a1 = start + sweep - Math.PI / 2;
-  const x0 = cx + r * Math.cos(a0);
-  const y0 = cy + r * Math.sin(a0);
-  const x1 = cx + r * Math.cos(a1);
-  const y1 = cy + r * Math.sin(a1);
-  const large = sweep > Math.PI ? 1 : 0;
-  return `M${x0.toFixed(2)} ${y0.toFixed(2)} A${r} ${r} 0 ${large} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+function MailTable({ rows, columns, empty, render }) {
+  const headRef = useRef(null);
+  const scRef = useRef(null);
+  useLayoutEffect(() => {
+    const head = headRef.current;
+    const sc = scRef.current;
+    if (!head || !sc) return;
+    const sync = () => { head.style.paddingRight = `${sc.offsetWidth - sc.clientWidth}px`; };
+    sync();
+    const obs = new ResizeObserver(sync);
+    obs.observe(sc);
+    return () => obs.disconnect();
+  }, [rows, columns]);
+  return (
+    <div className="mail-table">
+      <div className="mail-head" ref={headRef}>
+        <table>
+          <MailCols columns={columns} />
+          <thead>
+            <tr>{columns.map((name) => <th key={name} className={name === 'Age' ? 'num' : ''}>{name}</th>)}</tr>
+          </thead>
+        </table>
+      </div>
+      <div className="mail-scroll" ref={scRef}>
+        <table>
+          <MailCols columns={columns} />
+          <tbody>
+            {rows.map(render)}
+            {!rows.length && <tr><td colSpan={columns.length} className="empty">{empty}</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
 }
 
-function Donut({ parts, live }) {
+function mailRow(e, withStatus) {
+  const age = ageOf(e.received);
+  const ageTone = age > 14 ? 'bad' : age > 7 ? 'warn' : '';
+  return (
+    <tr key={e.messageId || e.id}>
+      <td className="subject" title={e.subject || '(No subject)'}>{e.subject || '(No subject)'}{e.flags.map((f) => <span key={f} className="tag">{f}</span>)}</td>
+      <td title={e.types.join(', ')}>{e.types.join(', ')}</td>
+      <td title={e.owners.join(', ')}>{e.owners.join(', ')}</td>
+      {withStatus && <td>{STATUS_LABEL[e.status]}</td>}
+      <td className="muted">{e.folder}</td>
+      <td className="muted">{fmtDate(e.received)}</td>
+      <td className="num"><span className={`age ${ageTone}`}>{age}d</span></td>
+    </tr>
+  );
+}
+
+function Employees({ rows }) {
+  if (!rows.length) return <p className="empty">No assigned requests in this period.</p>;
+  return (
+    <div className="owner-split">
+      <div className="owner-split-head">
+        <span>Owner</span>
+        <span>Filed</span>
+        <span>Assigned</span>
+      </div>
+      <ul>
+        {rows.map((r) => (
+          <li key={r.name}>
+            <span title={r.name}>{r.name}</span>
+            <b>{r.completed}</b>
+            <b>{r.assigned}</b>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function ringSector(cx, cy, outer, inner, start, sweep) {
+  if (sweep <= 0) return '';
+  const n = (v) => v.toFixed(3);
+  const a0 = start - Math.PI / 2;
+  const a1 = start + sweep - Math.PI / 2;
+  const at = (radius, angle) => [cx + radius * Math.cos(angle), cy + radius * Math.sin(angle)];
+  if (sweep >= Math.PI * 2 - 0.0001) {
+    return `M ${n(cx)} ${n(cy - outer)} A ${outer} ${outer} 0 1 1 ${n(cx)} ${n(cy + outer)} A ${outer} ${outer} 0 1 1 ${n(cx)} ${n(cy - outer)} M ${n(cx)} ${n(cy - inner)} A ${inner} ${inner} 0 1 0 ${n(cx)} ${n(cy + inner)} A ${inner} ${inner} 0 1 0 ${n(cx)} ${n(cy - inner)} Z`;
+  }
+  const [x0, y0] = at(outer, a0);
+  const [x1, y1] = at(outer, a1);
+  const [x2, y2] = at(inner, a1);
+  const [x3, y3] = at(inner, a0);
+  const large = sweep > Math.PI ? 1 : 0;
+  return `M ${n(x0)} ${n(y0)} A ${outer} ${outer} 0 ${large} 1 ${n(x1)} ${n(y1)} L ${n(x2)} ${n(y2)} A ${inner} ${inner} 0 ${large} 0 ${n(x3)} ${n(y3)} Z`;
+}
+
+function Donut({ parts, live, className = '' }) {
   const sum = parts.reduce((s, p) => s + p.value, 0);
   const total = sum || 1;
   const cx = 80;
   const cy = 80;
-  const r = 54;
-  const stroke = 38;
+  const outer = 73;
+  const inner = 35;
   let angle = 0;
-  const paint = { done: 'url(#filed-grad)', pend: 'url(#inbox-grad)' };
+  const paint = { done: 'url(#filed-grad)', pend: 'url(#inbox-grad)', del: 'url(#deleted-grad)' };
+  const edge = { done: 'url(#filed-edge)', pend: 'url(#inbox-edge)', del: 'url(#deleted-edge)' };
   const shown = useCountUp(sum, live);
   return (
-    <div className="donut-wrap">
-      <svg viewBox="0 0 160 160" className="donut" role="img" aria-label="Requests by status">
-        <defs>
-          <linearGradient id="filed-grad" gradientUnits="userSpaceOnUse" x1="12" y1="80" x2="148" y2="80">
-            <stop offset="0%" stopColor="var(--blue)" />
-            <stop offset="100%" stopColor="#8b6cff" />
-          </linearGradient>
-          <linearGradient id="inbox-grad" gradientUnits="userSpaceOnUse" x1="20" y1="130" x2="140" y2="30">
-            <stop offset="0%" stopColor="#ffe7a8" />
-            <stop offset="100%" stopColor="var(--pend)" />
-          </linearGradient>
-        </defs>
-        <circle cx={cx} cy={cy} r={r} className="d-track" strokeWidth={stroke} />
-        {parts.map((p) => {
-          const sweep = (p.value / total) * Math.PI * 2;
-          const d = ringArc(cx, cy, r, angle, sweep);
-          angle += sweep;
-          if (!d) return null;
-          return (
-            <path key={p.key} d={d} pathLength="100" className={`d-seg ${p.key}`} fill="none" strokeWidth={stroke} strokeLinecap="butt"
-              stroke={paint[p.key]} style={{ animationDelay: `${parts.indexOf(p) * 0.08}s` }} />
-          );
-        })}
-      </svg>
-      <div className="donut-side">
-        <div className="donut-total"><strong>{shown}</strong><span>requests</span></div>
-      <ul className="legend">
-        {parts.map((p) => (
-          <li key={p.key}><i className={`sq ${p.key}`} />{p.label}<b>{p.value}</b><small>{sum ? Math.round((p.value / sum) * 100) : 0}%</small></li>
-        ))}
-      </ul>
+    <section className={`status-split ${className}`}>
+      <div className="status-chart">
+        <svg viewBox="0 0 160 160" className="donut" role="img" aria-label="Requests by status">
+          <defs>
+            <linearGradient id="filed-grad" gradientUnits="userSpaceOnUse" x1="18" y1="28" x2="142" y2="132">
+              <stop offset="0%" stopColor="#5b8cff" />
+              <stop offset="100%" stopColor="#8b6cff" />
+            </linearGradient>
+            <linearGradient id="inbox-grad" gradientUnits="userSpaceOnUse" x1="28" y1="126" x2="132" y2="34">
+              <stop offset="0%" stopColor="#ffb020" />
+              <stop offset="100%" stopColor="#ff6b3d" />
+            </linearGradient>
+            <linearGradient id="deleted-grad" gradientUnits="userSpaceOnUse" x1="132" y1="108" x2="36" y2="40">
+              <stop offset="0%" stopColor="#ff8fa3" />
+              <stop offset="100%" stopColor="#e11d48" />
+            </linearGradient>
+            <linearGradient id="filed-edge" gradientUnits="userSpaceOnUse" x1="18" y1="28" x2="142" y2="132">
+              <stop offset="0%" stopColor="#3d62e0" />
+              <stop offset="100%" stopColor="#6a49d4" />
+            </linearGradient>
+            <linearGradient id="inbox-edge" gradientUnits="userSpaceOnUse" x1="28" y1="126" x2="132" y2="34">
+              <stop offset="0%" stopColor="#e09010" />
+              <stop offset="100%" stopColor="#d44e22" />
+            </linearGradient>
+            <linearGradient id="deleted-edge" gradientUnits="userSpaceOnUse" x1="132" y1="108" x2="36" y2="40">
+              <stop offset="0%" stopColor="#e06a82" />
+              <stop offset="100%" stopColor="#b01238" />
+            </linearGradient>
+          </defs>
+          {parts.map((p) => {
+            const sweep = (p.value / total) * Math.PI * 2;
+            const d = ringSector(cx, cy, outer, inner, angle, Math.min(sweep + 0.004, Math.PI * 2 - 0.0001));
+            angle += sweep;
+            if (!d) return null;
+            return <path key={p.key} d={d} className={`d-seg ${p.key}`} fill={paint[p.key]} fillRule="evenodd" stroke={edge[p.key]} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />;
+          })}
+        </svg>
       </div>
-    </div>
+      <div className="donut-side status-metrics">
+        <h2><CardIcon icon={PieChart} color="#8b6cff" />Status</h2>
+        <div className="donut-total"><strong>{shown}</strong><span>requests</span></div>
+        <ul className="legend">
+          {parts.map((p) => (
+            <li key={p.key}><i className={`sq ${p.key}`} />{p.label}<b>{p.value}</b><small>{sum ? Math.round((p.value / sum) * 100) : 0}%</small></li>
+          ))}
+        </ul>
+      </div>
+    </section>
   );
 }
 
@@ -844,13 +989,22 @@ export default function App({ records }) {
   const [view, setView] = useState('filed');
   const [viewsOpen, setViewsOpen] = useState(false);
   const [gateFor, setGateFor] = useState(null);
-  const [q, setQ] = useState('');
+  const [mailQuery, setMailQuery] = useState('');
+  const [mailStatus, setMailStatus] = useState('');
+  const [mailOwner, setMailOwner] = useState('');
+  const [mailType, setMailType] = useState('');
+  const [mailFlag, setMailFlag] = useState('');
+  const [mailFolder, setMailFolder] = useState('');
+  const [mailFrom, setMailFrom] = useState('');
+  const [mailTo, setMailTo] = useState('');
+  const [mailAge, setMailAge] = useState('');
+  const [mailSort, setMailSort] = useState('newest');
   const [logoOk, setLogoOk] = useState(true);
 
   const all = useMemo(() => enrich(data), [data]);
   const colorOf = useMemo(() => {
     const names = [...new Set(all.flatMap((e) => e.owners))].sort();
-    return new Map(names.map((name, i) => [name, PALETTE[i % PALETTE.length]]));
+    return new Map(names.map((name, i) => [name, TONE_BY_NAME[name] || PALETTE[i % PALETTE.length]]));
   }, [all]);
   const inPeriod = useMemo(
     () => all.filter((e) => {
@@ -940,22 +1094,63 @@ export default function App({ records }) {
   const periodLabel = scope === 'year' ? yearSpan(year, hiddenMonths) : `${MONTHS[month]} ${year}`;
   const filtersOn = ownersSel.length || hiddenOwners.length || hiddenMonths.length || typesSel.length || statusSel.length || flagsSel.length;
 
-  const sharedOwners = useMemo(() => inPeriod.filter((e) => {
-    if (scope === 'year' && hiddenMonths.includes(new Date(e.received).getMonth())) return false;
-    return e.owners.length > 1;
-  }).sort((a, b) => new Date(b.received) - new Date(a.received)), [inPeriod, scope, hiddenMonths]);
+  const sharedOwners = useMemo(() => filtered
+    .filter((e) => e.status !== 'deleted' && e.owners.length > 1)
+    .sort((a, b) => new Date(b.received) - new Date(a.received)), [filtered]);
 
-  const queue = useMemo(() => {
-    const t = q.trim().toLowerCase();
-    return t ? s.queue.filter((e) => [e.subject, e.owners.join(' '), e.types.join(' ')].join(' ').toLowerCase().includes(t)) : s.queue;
-  }, [s.queue, q]);
+  const mailOwners = useMemo(() => [...new Set(filtered.flatMap((e) => e.owners))].sort(), [filtered]);
+  const mailTypes = useMemo(() => [...new Set(filtered.flatMap((e) => e.types))].sort(), [filtered]);
+  const mailFolders = useMemo(() => [...new Set(filtered.map((e) => e.folder).filter(Boolean))].sort(), [filtered]);
+  const mailFiltered = mailQuery || mailStatus || mailOwner || mailType || mailFlag || mailFolder || mailFrom || mailTo || mailAge;
+  const clearMailFilters = () => {
+    setMailQuery('');
+    setMailStatus('');
+    setMailOwner('');
+    setMailType('');
+    setMailFlag('');
+    setMailFolder('');
+    setMailFrom('');
+    setMailTo('');
+    setMailAge('');
+    setMailSort('newest');
+  };
+  const mailRows = useMemo(() => {
+    const t = mailQuery.trim().toLowerCase();
+    const rows = filtered.filter((e) => {
+      if (mailStatus && e.status !== mailStatus) return false;
+      if (mailOwner && !e.owners.includes(mailOwner)) return false;
+      if (mailType && !e.types.includes(mailType)) return false;
+      if (mailFlag && !e.flags.includes(mailFlag)) return false;
+      if (mailFolder && e.folder !== mailFolder) return false;
+      const day = new Date(e.received);
+      const key = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+      if (mailFrom && key < mailFrom) return false;
+      if (mailTo && key > mailTo) return false;
+      const age = ageOf(e.received);
+      if (mailAge === 'today' && age >= 1) return false;
+      if (mailAge === '1-2' && (age < 1 || age > 2)) return false;
+      if (mailAge === '3-7' && (age < 3 || age > 7)) return false;
+      if (mailAge === '8-14' && (age < 8 || age > 14)) return false;
+      if (mailAge === '15+' && age < 15) return false;
+      if (!t) return true;
+      return [e.subject, e.owners.join(' '), e.types.join(' '), e.folder, e.flags.join(' ')].join(' ').toLowerCase().includes(t);
+    });
+    rows.sort((a, b) => {
+      if (mailSort === 'subject') return (a.subject || '').localeCompare(b.subject || '');
+      if (mailSort === 'owner') return (a.owners[0] || '').localeCompare(b.owners[0] || '');
+      const diff = new Date(a.received) - new Date(b.received);
+      return mailSort === 'oldest' ? diff : -diff;
+    });
+    return rows;
+  }, [filtered, mailQuery, mailStatus, mailOwner, mailType, mailFlag, mailFolder, mailFrom, mailTo, mailAge, mailSort]);
+  const oldest = s.queue.slice(0, 25);
 
   const viewMeta = {
     filed: `${s.completedCount} filed in ${periodLabel}`,
     performance: plot.avg == null ? 'No owners in this view' : `Team average ${Math.round(plot.avg)} · 70% filed, 30% speed`,
     backlog: `${s.pendingCount} still in the Inbox`,
   };
-  const chartTitle = { filed: 'Requests filed by owner', performance: 'Owner performance', backlog: 'Inbox backlog by owner' };
+  const chartTitle = { filed: 'Requests Filed by Owner', performance: 'Owner Performance', backlog: 'Inbox Backlog by Owner' };
   const trendTitle = scope === 'year'
     ? { filed: `Filed across ${periodLabel}`, performance: `Performance across ${periodLabel}`, backlog: `Backlog across ${periodLabel}` }
     : { filed: `Filed in ${MONTHS[month]}`, performance: `Performance in ${MONTHS[month]}`, backlog: `Backlog in ${MONTHS[month]}` };
@@ -990,7 +1185,7 @@ export default function App({ records }) {
                   setTypesSel([]);
                   setStatusSel([]);
                   setFlagsSel([]);
-                  setQ('');
+                  clearMailFilters();
                 }}
               >
                 {MAILBOXES.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -1056,8 +1251,8 @@ export default function App({ records }) {
               <p className="field-note">Click a month to leave it out. Click it again to put it back.</p>
             </div>
           )}
-          <TagSelect label="Owner" allLabel="All owners" options={owners.filter((name) => !hiddenOwners.includes(name))} selected={ownersSel} onChange={(next) => { setOwnersSel(next); setHiddenOwners((prev) => prev.filter((name) => !next.includes(name))); }} swatch={(name) => colorOf.get(name)} />
-          <TagSelect label="Hide owner" allLabel="None hidden" moreLabel="Hide another" tone="hide" options={owners.filter((name) => !ownersSel.includes(name))} selected={hiddenOwners} onChange={(next) => { setHiddenOwners(next); setOwnersSel((prev) => prev.filter((name) => !next.includes(name))); }} swatch={(name) => colorOf.get(name)} />
+          <TagSelect label="Owner" allLabel="All owners" options={owners.filter((name) => !hiddenOwners.includes(name))} selected={ownersSel} onChange={(next) => { setOwnersSel(next); setHiddenOwners((prev) => prev.filter((name) => !next.includes(name))); }} swatch={(name) => { const tone = colorOf.get(name); return tone && `linear-gradient(135deg, ${tone.ink}, ${tone.wash})`; }} />
+          <TagSelect label="Hide owner" allLabel="None hidden" moreLabel="Hide another" tone="hide" options={owners.filter((name) => !ownersSel.includes(name))} selected={hiddenOwners} onChange={(next) => { setHiddenOwners(next); setOwnersSel((prev) => prev.filter((name) => !next.includes(name))); }} swatch={(name) => { const tone = colorOf.get(name); return tone && `linear-gradient(135deg, ${tone.ink}, ${tone.wash})`; }} />
           <TagSelect label="Request type" allLabel="All types" options={types} selected={typesSel} onChange={setTypesSel} />
           <TagSelect label="Status" allLabel="All statuses" options={STATUSES} selected={statusSel} onChange={setStatusSel} />
           <TagSelect label="Flag" allLabel="All flags" options={FLAGS} selected={flagsSel} onChange={setFlagsSel} />
@@ -1075,18 +1270,18 @@ export default function App({ records }) {
 
         <main className="main">
           <div className="kpis">
-            <Kpi live={live} icon={Mails} label="Requests" value={s.total} spark={s.daily.map((d) => d.pending + d.completed)}
+            <Kpi live={live} icon={Mails} color="#4c8dff" label="Requests" value={s.total} spark={s.daily.map((d) => d.pending + d.completed)}
               note={delta == null ? periodLabel : `${delta >= 0 ? '+' : ''}${delta}% vs prior month`} />
-            <Kpi live={live} icon={Inbox} label="In Inbox" value={s.pendingCount} note={`Avg wait ${s.avgAge.toFixed(1)} days`} />
-            <Kpi live={live} icon={FolderCheck} label="Filed" value={s.completedCount} note="Moved out of the Inbox" />
-            <Kpi live={live} icon={Percent} label="Completion" value={`${s.rate}%`} note="Filed ÷ filed + inbox" />
-            <Kpi live={live} icon={Star} label="VIP in Inbox" value={s.vipPending} tone={s.vipPending ? 'bad' : ''} note="Needs priority" />
-            <Kpi live={live} icon={Clock} label="Awaiting reply" value={s.awaitingPending} note="Flagged, still in Inbox" />
-            <Kpi live={live} icon={Trash2} label="Deleted" value={s.deletedCount} note="Tracked separately" />
+            <Kpi live={live} icon={Inbox} color="#ff9f0a" label="In Inbox" value={s.pendingCount} note={`Avg wait ${s.avgAge.toFixed(1)} days`} />
+            <Kpi live={live} icon={FolderCheck} color="#2fbf9f" label="Filed" value={s.completedCount} note="Moved out of the Inbox" />
+            <Kpi live={live} icon={Percent} color="#0f766e" label="Completion" value={`${s.rate}%`} note="Filed ÷ filed + inbox" />
+            <Kpi live={live} icon={Star} color="#f0b429" label="VIP in Inbox" value={s.vipPending} tone={s.vipPending ? 'bad' : ''} note="Needs priority" />
+            <Kpi live={live} icon={Clock} color="#fb923c" label="Awaiting Reply" value={s.awaitingPending} note="Flagged, still in Inbox" />
+            <Kpi live={live} icon={Trash2} color="#ff453a" label="Deleted" value={s.deletedCount} note="Tracked separately" />
           </div>
 
           <div className="grid">
-            <Panel className="hero" title={heroTitle} meta={heroMeta} extra={(
+            <Panel className="hero" title={heroTitle} meta={heroMeta} icon={chartView ? BarChart3 : TrendingUp} color={view === 'performance' ? '#2fbf9f' : view === 'backlog' ? '#ff9f0a' : '#4c8dff'} extra={(
               <div className="mode-toggle" role="group" aria-label="Graph style">
                 <button type="button" className={chartView ? '' : 'on'} aria-pressed={!chartView} onClick={() => setChartView(false)}>Trend</button>
                 <button type="button" className={chartView ? 'on' : ''} aria-pressed={chartView} onClick={() => setChartView(true)}>Chart</button>
@@ -1094,81 +1289,128 @@ export default function App({ records }) {
             )}>
               {chartView
                 ? <Plot rows={plot.rows} ceiling={view === 'performance' ? 100 : null} mode={view} avg={plot.avg} />
-                : <LinePlot labels={trend.labels} series={trend.series} ceiling={view === 'performance' ? 100 : null} scope={scope} unit={unit} fill={ownersSel.length === 1} />}
+                : <LinePlot labels={trend.labels} series={trend.series} ceiling={view === 'performance' ? 100 : null} scope={scope} unit={unit} fill />}
             </Panel>
 
-            <Panel className="half" title="Status">
-              <Donut live={live} parts={[
+            <Donut
+              className="half"
+              live={live}
+              parts={[
                 { key: 'done', label: 'Filed', value: s.completedCount },
                 { key: 'pend', label: 'In Inbox', value: s.pendingCount },
                 { key: 'del', label: 'Deleted', value: s.deletedCount },
-              ]} />
-            </Panel>
+              ]}
+            />
 
-            <Panel className="half" title="Inbox Aging" meta="Still in Inbox">
+            <Panel className="half aging-card" title="Inbox Aging" meta="Still in Inbox" icon={Hourglass} color="#4c8dff">
               <HBars rows={s.ageBuckets.map((row) => ({ ...row, tone: { Today: 'good', '1–2 days': 'fresh', '3–7 days': 'warn', '8–14 days': 'late', '15+ days': 'bad' }[row.label] }))} empty="Inbox is clear." />
             </Panel>
 
-            <Panel className="third" title="Inbox by type" meta={`${s.pendingCount} open`}>
+            <Panel className="third" title="Inbox by Type" meta={`${s.pendingCount} open`} icon={Inbox} color="#fb923c">
               <HBars rows={s.pendingByType} tone="pend" empty="Nothing waiting in the Inbox." />
             </Panel>
-            <Panel className="third" title="Filed by type" meta={`${s.completedCount} filed`}>
+            <Panel className="third" title="Filed by Type" meta={`${s.completedCount} filed`} icon={Tags} color="#4c8dff">
               <HBars rows={s.completedByType} tone="done" empty="No filed requests in this view." />
             </Panel>
-            <Panel className="third last" title="Filed vs assigned" meta="Completed / assigned">
+            <Panel className="third last" title="Filed and Assigned" icon={ClipboardCheck} color="#2fbf9f">
               <Employees rows={ownerRollup.employees} />
             </Panel>
 
-            <Panel className="full" bare title="Oldest in the Inbox"
-              meta={<input className="search" placeholder="Search subject, owner, type" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search queue" />}>
-              <div className="table-wrap">
-                <table>
-                  <thead><tr><th>Subject</th><th>Type</th><th>Owner</th><th>Folder</th><th>Received</th><th className="num">Age</th></tr></thead>
-                  <tbody>
-                    {queue.slice(0, 25).map((e) => {
-                      const age = Math.floor((Date.now() - new Date(e.received)) / DAY);
-                      const ageTone = age > 14 ? 'bad' : age > 7 ? 'warn' : '';
-                      return (
-                        <tr key={e.messageId || e.id}>
-                          <td className="subject">{e.subject}{e.flags.map((f) => <span key={f} className="tag">{f}</span>)}</td>
-                          <td>{e.types.join(', ')}</td>
-                          <td>{e.owners.join(', ')}</td>
-                          <td className="muted">{e.folder}</td>
-                          <td className="muted">{fmtDate(e.received)}</td>
-                          <td className="num"><span className={`age ${ageTone}`}>{age}d</span></td>
-                        </tr>
-                      );
-                    })}
-                    {!queue.length && <tr><td colSpan="6" className="empty">No requests waiting in the Inbox.</td></tr>}
-                  </tbody>
-                </table>
+            <Panel className="full" title="All Emails" meta={`${mailRows.length} emails`} icon={Mails} color="#4c8dff">
+              <div className="mail-tools">
+                <label className="mail-field mail-search">
+                  <span>Search</span>
+                  <input className="search" placeholder="Subject, owner, type, folder" value={mailQuery} onChange={(e) => setMailQuery(e.target.value)} aria-label="Search emails" />
+                </label>
+                <label className="mail-field">
+                  <span>From</span>
+                  <input className="mail-select mail-date" type="date" value={mailFrom} onChange={(e) => setMailFrom(e.target.value)} aria-label="Received from" />
+                </label>
+                <label className="mail-field">
+                  <span>To</span>
+                  <input className="mail-select mail-date" type="date" value={mailTo} onChange={(e) => setMailTo(e.target.value)} aria-label="Received to" />
+                </label>
+                <label className="mail-field">
+                  <span>Status</span>
+                  <select className="mail-select" value={mailStatus} onChange={(e) => setMailStatus(e.target.value)} aria-label="Status in this list">
+                    <option value="">All statuses</option>
+                    {STATUSES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+                  </select>
+                </label>
+                <label className="mail-field">
+                  <span>Owner</span>
+                  <select className="mail-select" value={mailOwner} onChange={(e) => setMailOwner(e.target.value)} aria-label="Owner in this list">
+                    <option value="">All owners</option>
+                    {mailOwners.map((name) => <option key={name} value={name}>{name}</option>)}
+                  </select>
+                </label>
+                <label className="mail-field">
+                  <span>Type</span>
+                  <select className="mail-select" value={mailType} onChange={(e) => setMailType(e.target.value)} aria-label="Type in this list">
+                    <option value="">All types</option>
+                    {mailTypes.map((name) => <option key={name} value={name}>{name}</option>)}
+                  </select>
+                </label>
+                <label className="mail-field">
+                  <span>Flag</span>
+                  <select className="mail-select" value={mailFlag} onChange={(e) => setMailFlag(e.target.value)} aria-label="Flag in this list">
+                    <option value="">All flags</option>
+                    {FLAGS.map((name) => <option key={name} value={name}>{name}</option>)}
+                  </select>
+                </label>
+                <label className="mail-field">
+                  <span>Folder</span>
+                  <select className="mail-select" value={mailFolder} onChange={(e) => setMailFolder(e.target.value)} aria-label="Folder in this list">
+                    <option value="">All folders</option>
+                    {mailFolders.map((name) => <option key={name} value={name}>{name}</option>)}
+                  </select>
+                </label>
+                <label className="mail-field">
+                  <span>Age</span>
+                  <select className="mail-select" value={mailAge} onChange={(e) => setMailAge(e.target.value)} aria-label="Age in this list">
+                    <option value="">Any age</option>
+                    <option value="today">Today</option>
+                    <option value="1-2">1–2 days</option>
+                    <option value="3-7">3–7 days</option>
+                    <option value="8-14">8–14 days</option>
+                    <option value="15+">15+ days</option>
+                  </select>
+                </label>
+                <label className="mail-field">
+                  <span>Sort</span>
+                  <select className="mail-select" value={mailSort} onChange={(e) => setMailSort(e.target.value)} aria-label="Sort emails">
+                    <option value="newest">Newest</option>
+                    <option value="oldest">Oldest</option>
+                    <option value="subject">Subject</option>
+                    <option value="owner">Owner</option>
+                  </select>
+                </label>
+                {mailFiltered ? <button type="button" className="mail-clear" onClick={clearMailFilters}>Clear</button> : null}
               </div>
-              <p className="foot">{queue.length ? `Showing ${Math.min(queue.length, 25)} of ${queue.length}` : 'Inbox is clear for this view.'}</p>
+              <MailTable
+                rows={mailRows}
+                columns={['Subject', 'Type', 'Owner', 'Status', 'Folder', 'Received', 'Age']}
+                empty="No emails in this view."
+                render={(e) => mailRow(e, true)}
+              />
             </Panel>
 
-            <Panel className="full" title="More than one owner" meta={sharedOwners.length ? `${sharedOwners.length} to reconcile` : 'Clear'}>
-              {sharedOwners.length ? (
-                <>
-                  <div className="table-wrap reconcile">
-                    <table>
-                      <thead><tr><th>Subject</th><th>Owners</th><th>Folder</th><th>Received</th></tr></thead>
-                      <tbody>
-                        {sharedOwners.map((e) => (
-                          <tr key={e.messageId || e.id}>
-                            <td className="subject">{e.subject || '(No subject)'}</td>
-                            <td>{e.owners.join(', ')}</td>
-                            <td className="muted">{e.folder}</td>
-                            <td className="muted">{fmtDate(e.received)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                  <p className="foot">Each request stays here until it has one owner tag.</p>
-                </>
-              ) : (
-                <p className="reconcile-clear">All multi-owner tags have been corrected.</p>
-              )}
+            <Panel className="full" title="Oldest in the Inbox" icon={Hourglass} color="#ff453a">
+              <MailTable
+                rows={oldest}
+                columns={['Subject', 'Type', 'Owner', 'Folder', 'Received', 'Age']}
+                empty="No requests waiting in the Inbox."
+                render={(e) => mailRow(e, false)}
+              />
+            </Panel>
+
+            <Panel className="full" title="More than One Owner" meta={sharedOwners.length ? `${sharedOwners.length} to reconcile` : 'Clear'} icon={Users} color="#f0b429">
+              <MailTable
+                rows={sharedOwners}
+                columns={['Subject', 'Type', 'Owner', 'Folder', 'Received', 'Age']}
+                empty="All multi-owner tags have been corrected."
+                render={(e) => mailRow(e, false)}
+              />
             </Panel>
           </div>
         </main>

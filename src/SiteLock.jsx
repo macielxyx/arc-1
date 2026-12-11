@@ -1,6 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { openMailbox } from './api.js';
-import { useTheme } from './theme.js';
 
 const PIN_GATE = '5f30abb952c3f44ab13f342638f873830664ab2340678ce847f379552f7e935f';
 
@@ -10,12 +9,12 @@ async function hashText(value) {
 }
 
 export default function SiteLock({ onUnlock }) {
-  const [theme, toggleTheme] = useTheme();
   const [step, setStep] = useState('password');
   const [pending, setPending] = useState(null);
   const [value, setValue] = useState('');
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
+  const fieldRef = useRef(null);
   const codeStep = step === 'code';
 
   const submit = async (e) => {
@@ -44,34 +43,54 @@ export default function SiteLock({ onUnlock }) {
 
   return (
     <div className="site-lock">
-      <button type="button" className="lock-theme" onClick={toggleTheme}>
-        {theme === 'dark' ? 'Light mode' : 'Dark mode'}
-      </button>
-      <form className="gate-card" onSubmit={submit}>
-        <h1>CCS Billing</h1>
-        <p>{codeStep ? 'Enter the 6-digit code.' : 'Enter the password to open this dashboard.'}</p>
-        <input
-          key={step}
-          type="password"
-          inputMode={codeStep ? 'numeric' : 'text'}
-          value={value}
-          autoFocus
-          autoComplete={codeStep ? 'one-time-code' : 'current-password'}
-          maxLength={codeStep ? 6 : undefined}
-          aria-label={codeStep ? '6-digit code' : 'Password'}
-          aria-invalid={error}
-          onChange={(e) => {
-            const next = codeStep ? e.target.value.replace(/\D/g, '').slice(0, 6) : e.target.value;
-            setValue(next);
-            setError(false);
-          }}
-        />
+      <form className="lock-card" onSubmit={submit}>
+        <p className="lock-kicker">CCS Billing</p>
+        <h1>{codeStep ? 'Passcode' : 'Password'}</h1>
+        <p>{codeStep ? 'Six digits to open the dashboard.' : 'Enter the password to continue.'}</p>
+        {codeStep ? (
+          <div className={`passcode${error ? ' bad' : ''}`} onMouseDown={() => fieldRef.current?.focus()}>
+            {Array.from({ length: 6 }, (_, i) => (
+              <span key={i} className={value[i] ? 'filled' : i === value.length ? 'on' : ''} />
+            ))}
+            <input
+              key={step}
+              ref={fieldRef}
+              className="passcode-input"
+              type="password"
+              inputMode="numeric"
+              value={value}
+              autoFocus
+              autoComplete="one-time-code"
+              maxLength={6}
+              aria-label="6-digit code"
+              aria-invalid={error}
+              onChange={(e) => {
+                setValue(e.target.value.replace(/\D/g, '').slice(0, 6));
+                setError(false);
+              }}
+            />
+          </div>
+        ) : (
+          <input
+            key={step}
+            ref={fieldRef}
+            className="lock-field"
+            type="password"
+            value={value}
+            autoFocus
+            autoComplete="current-password"
+            aria-label="Password"
+            aria-invalid={error}
+            onChange={(e) => {
+              setValue(e.target.value);
+              setError(false);
+            }}
+          />
+        )}
         {error && <p className="gate-error">{codeStep ? 'Wrong code.' : 'Wrong password.'}</p>}
-        <div className="gate-actions">
-          <button type="submit" disabled={busy || (codeStep ? value.length !== 6 : !value)}>
-            {busy ? 'Checking…' : codeStep ? 'Unlock' : 'Continue'}
-          </button>
-        </div>
+        <button type="submit" className="lock-submit" disabled={busy || (codeStep ? value.length !== 6 : !value)}>
+          {busy ? 'Checking…' : codeStep ? 'Unlock' : 'Continue'}
+        </button>
       </form>
     </div>
   );
